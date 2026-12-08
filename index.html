@@ -48,6 +48,12 @@
   .frame{position:relative;aspect-ratio:9/16;border-radius:18px;overflow:hidden;background:#e9e9c4;border:3px solid #fff;box-shadow:0 10px 30px rgba(60,55,20,.14);transition:transform .3s,box-shadow .3s}
   .card:hover .frame{transform:translateY(-4px) rotate(-.6deg);box-shadow:0 18px 40px rgba(60,55,20,.2)}
   .frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+  .play{position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;cursor:pointer;background:#e9e9c4 center/cover no-repeat;display:grid;place-items:center}
+  .play::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 55%,rgba(0,0,0,.28))}
+  .play span{position:relative;width:64px;height:64px;border-radius:50%;background:var(--accent);box-shadow:0 8px 24px rgba(0,0,0,.25);display:grid;place-items:center;transition:transform .2s}
+  .play span::after{content:"";margin-left:5px;border-style:solid;border-width:11px 0 11px 18px;border-color:transparent transparent transparent #fff}
+  .play:hover span{transform:scale(1.1)}
+  .play:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
   .card h3{margin-top:12px;font-size:.95rem;font-weight:700;color:var(--ink)}
   .empty{aspect-ratio:9/16;border-radius:18px;border:3px dashed rgba(255,81,84,.45)}
   @media(max-width:900px){.row{grid-auto-columns:calc((100% - 24px)/2.3)}}
@@ -142,26 +148,50 @@ const CATEGORIES = [
   ]},
 ];
 
-function embed(u){
+function parse(u){
   u = String(u).trim(); let m;
-  if (/^\d+$/.test(u)) return `https://www.tiktok.com/embed/v2/${u}`;
-  if ((m = u.match(/tiktok\.com\/.*video\/(\d+)/))) return `https://www.tiktok.com/embed/v2/${m[1]}`;
-  if ((m = u.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})/))) return `https://www.youtube.com/embed/${m[1]}`;
-  if ((m = u.match(/instagram\.com\/(reel|p)\/([\w-]+)/))) return `https://www.instagram.com/${m[1]}/${m[2]}/embed`;
-  return u;
+  if (/^\d+$/.test(u) || (m = u.match(/tiktok\.com\/.*video\/(\d+)/))) {
+    const id = m ? m[1] : u;
+    return { src: `https://www.tiktok.com/player/v1/${id}?rel=0&autoplay=1`, thumb: `assets/thumbs/${id}.jpg` };
+  }
+  if ((m = u.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})/)))
+    return { src: `https://www.youtube.com/embed/${m[1]}?autoplay=1`, thumb: `https://i.ytimg.com/vi/${m[1]}/hqdefault.jpg` };
+  if ((m = u.match(/instagram\.com\/(reel|p)\/([\w-]+)/)))
+    return { src: `https://www.instagram.com/${m[1]}/${m[2]}/embed`, thumb: '' };
+  return { src: u, thumb: '' };
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* Videosoitin ladataan vasta klikkauksesta: näin TikTok ei saa kerralla
+   kymmeniä pyyntöjä (aiheutti "Access Denied" -virheitä). Vain yksi soitin kerrallaan. */
+const playBtn = (p, label) =>
+  `<button class="play" type="button" data-src="${esc(p.src)}" aria-label="Toista video: ${esc(label)}"${p.thumb ? ` style="background-image:url('${esc(p.thumb)}')"` : ''}><span></span></button>`;
 
 document.getElementById('portfolio').innerHTML = CATEGORIES.map(c => {
   const cards = c.videos.map(v => `
     <article class="card">
-      <div class="frame"><iframe loading="lazy" src="${esc(embed(v.url))}" allow="encrypted-media; fullscreen" allowfullscreen title="${esc(v.title || c.name)}"></iframe></div>
+      <div class="frame">${playBtn(parse(v.url), v.title || c.name)}</div>
       ${v.title ? `<h3>${esc(v.title)}</h3>` : ''}
     </article>`);
   // Täytetään rivi vähintään neljään paikkaan tyhjillä kehyksillä
   while (cards.length < 4) cards.push('<div class="empty" aria-hidden="true"></div>');
   return `<section class="cat"><h2>${esc(c.name)}</h2><div class="row">${cards.join('')}</div></section>`;
 }).join('');
+
+let active = null; // { frame, button }
+document.getElementById('portfolio').addEventListener('click', e => {
+  const btn = e.target.closest('.play');
+  if (!btn) return;
+  if (active) active.frame.replaceChildren(active.button);
+  const frame = btn.parentElement;
+  const ifr = document.createElement('iframe');
+  ifr.src = btn.dataset.src;
+  ifr.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
+  ifr.allowFullscreen = true;
+  ifr.title = btn.getAttribute('aria-label');
+  frame.replaceChildren(ifr);
+  active = { frame, button: btn };
+});
 </script>
 </body>
 </html>
